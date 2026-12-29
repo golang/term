@@ -94,6 +94,49 @@ func (r *dataAndEOFReader) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+type onceReader struct {
+	data  []byte
+	reads int
+}
+
+func (r *onceReader) Read(p []byte) (int, error) {
+	r.reads++
+	if r.reads > 1 {
+		return 0, errors.New("unexpected second read")
+	}
+	return copy(p, r.data), nil
+}
+
+func (r *onceReader) Write(p []byte) (int, error) {
+	return len(p), nil
+}
+
+func TestReadLineInvalidUTF8(t *testing.T) {
+	for _, test := range []struct {
+		name, in, want string
+	}{
+		{"invalid byte", "ab\xffcd\r", "ab\ufffdcd"},
+		{"replacement character", "ab\ufffdcd\r", "ab\ufffdcd"},
+		{"invalid byte in paste", "\x1b[200~ab\xffcd\x1b[201~\r", "ab\ufffdcd"},
+		{"replacement character in paste", "\x1b[200~ab\ufffdcd\x1b[201~\r", "ab\ufffdcd"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			c := &onceReader{data: []byte(test.in)}
+			ss := NewTerminal(c, "> ")
+			line, err := ss.ReadLine()
+			if err != nil {
+				t.Fatalf("ReadLine returned error: %v", err)
+			}
+			if line != test.want {
+				t.Errorf("ReadLine returned %q, want %q", line, test.want)
+			}
+			if c.reads != 1 {
+				t.Errorf("ReadLine performed %d reads, want 1", c.reads)
+			}
+		})
+	}
+}
+
 var keyPressTests = []struct {
 	in             string
 	line           string
