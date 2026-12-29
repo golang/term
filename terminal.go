@@ -819,8 +819,9 @@ func (t *Terminal) readLine() (line string, err error) {
 		lineOk := false
 		for !lineOk {
 			var key rune
+			prev := rest
 			key, rest = bytesToKey(rest, t.pasteActive)
-			if key == utf8.RuneError {
+			if key == utf8.RuneError && len(rest) == len(prev) {
 				break
 			}
 			if !t.pasteActive {
